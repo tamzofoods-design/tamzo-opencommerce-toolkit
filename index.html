@@ -1,0 +1,158 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAMZO OpenCommerce Toolkit</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#f8f9fb;color:#202124}
+header{background:#b71926;color:white;padding:30px 20px;text-align:center}
+header h1{margin:0;font-size:28px}
+header p{margin-bottom:0}
+main{max-width:1100px;margin:auto;padding:24px 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+.card{background:white;border:1px solid #e1e4e8;border-radius:14px;padding:22px}
+h2{font-size:20px;margin-top:0}
+label{display:block;font-size:13px;margin-top:12px}
+input{width:100%;padding:11px;margin-top:5px;border:1px solid #ccc;border-radius:7px;font-size:15px}
+button{width:100%;padding:12px;background:#b71926;color:white;border:0;border-radius:8px;margin-top:16px;font-weight:bold;cursor:pointer}
+.result{background:#f3f4f6;padding:14px;border-radius:8px;margin-top:14px;line-height:1.7;font-weight:600}
+footer{text-align:center;padding:30px;color:#666;font-size:13px}
+a{color:#b71926}
+.note{font-size:13px;color:#666}
+</style>
+</head>
+<body>
+<header>
+<h1>TAMZO OpenCommerce Toolkit</h1>
+<p>Free business tools for Indian e-commerce sellers</p>
+</header>
+<main>
+<h2>Business Calculators</h2>
+<p>Calculate costs, margins, taxes and packaging requirements.</p>
+<div class="grid" id="tools"></div>
+<p class="note">All calculations are estimates. Marketplace fees must be entered using your actual seller agreement. This project is independent of Amazon, Blinkit and Shopify.</p>
+</main>
+<footer>
+Open Source · MIT License · Version 1.0<br>
+Built by TAMZO Foods<br><br>
+<a href="https://github.com/tamzofoods-design/tamzo-opencommerce-toolkit">View source code on GitHub</a>
+</footer>
+<script>
+const money = n => n.toLocaleString('en-IN',{
+style:'currency',currency:'INR'
+});
+
+const profitFields = [
+['price','Selling price excluding GST (₹)',270],
+['cost','Product cost (₹)',70],
+['pack','Packaging cost (₹)',20],
+['fee','Platform fee (%)',0],
+['ship','Shipping / fulfilment (₹)',0],
+['ads','Advertising cost (₹)',0],
+['other','Other costs (₹)',0]
+];
+
+function profit(v){
+const total=v.cost+v.pack+v.price*v.fee/100+
+v.ship+v.ads+v.other;
+const p=v.price-total;
+return `Total cost: ${money(total)}<br>
+Net contribution: ${money(p)}<br>
+Margin: ${(p/v.price*100).toFixed(2)}%`;
+}
+
+const tools=[
+...['Amazon','Blinkit','Shopify'].map(name=>({
+title:name+' Profit Calculator',
+fields:profitFields,
+validate:v=>v.price>0&&v.fee<=100,
+calc:profit
+})),
+{
+title:'GST Calculator',
+fields:[
+['amount','Base amount (₹)',1000],
+['rate','GST rate (%)',5]
+],
+calc:v=>`GST: ${money(v.amount*v.rate/100)}<br>
+Amount including GST: ${money(v.amount*(1+v.rate/100))}`
+},
+{
+title:'COD & RTO Calculator',
+fields:[
+['orders','Total orders',100],
+['rate','RTO rate (%)',20],
+['forward','Forward shipping (₹)',80],
+['return','Return shipping (₹)',80]
+],
+validate:v=>v.rate<=100&&Number.isInteger(v.orders),
+calc:v=>{
+const r=v.orders*v.rate/100;
+return `Expected RTO orders: ${r.toFixed(1)}<br>
+Expected delivered orders: ${(v.orders-r).toFixed(1)}<br>
+Total shipping cost: ${money(v.orders*v.forward+r*v.return)}<br>
+Shipping cost on RTO orders: ${money(r*(v.forward+v.return))}`;
+}
+},
+{
+title:'Packaging Calculator',
+fields:[
+['l','Carton internal length (in)',20],
+['w','Carton internal width (in)',8],
+['h','Carton internal height (in)',4],
+['a','Product length (in)',4],
+['b','Product width (in)',4],
+['c','Product height (in)',4]
+],
+validate:v=>Object.values(v).every(n=>n>0),
+calc:v=>{
+const {a,b,c,l,w,h}=v;
+const rotations=[[a,b,c],[a,c,b],[b,a,c],
+[b,c,a],[c,a,b],[c,b,a]];
+const count=Math.max(...rotations.map(
+([x,y,z])=>Math.floor(l/x)*Math.floor(w/y)*Math.floor(h/z)));
+const empty=100*(1-count*a*b*c/(l*w*h));
+return `Uniform grid capacity: ${count} units<br>
+Unused volume: ${empty.toFixed(1)}%<br>
+Allow extra space for protective padding.`;
+}
+}
+];
+
+tools.forEach((tool,i)=>{
+const card=document.createElement('section');
+card.className='card';
+card.innerHTML=`<h2>${tool.title}</h2>
+<form id="form${i}">
+${tool.fields.map(([key,label,value])=>
+`<label for="${key}${i}">${label}</label>
+<input id="${key}${i}" name="${key}" type="number"
+min="0" step="any" value="${value}" required>`
+).join('')}
+<button type="submit">Calculate</button>
+</form>
+<div class="result" id="result${i}" aria-live="polite">
+Enter your details to calculate.
+</div>`;
+document.getElementById('tools').appendChild(card);
+
+card.querySelector('form').addEventListener('submit',e=>{
+e.preventDefault();
+const v=Object.fromEntries(
+[...new FormData(e.target)].map(([k,x])=>[k,Number(x)])
+);
+const result=document.getElementById('result'+i);
+if(Object.values(v).some(n=>!Number.isFinite(n)||n<0)
+||(tool.validate&&!tool.validate(v))){
+result.textContent='Please enter valid values.';
+return;
+}
+result.innerHTML=tool.calc(v);
+});
+});
+</script>
+</body>
+</html>
